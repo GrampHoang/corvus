@@ -55,4 +55,13 @@ if [ "$(id -u)" = "0" ]; then
   fi
   exec su-exec "$uid:$gid" /usr/local/bin/corvus-control "$@"
 fi
-exec /usr/local/bin/corvus-control "$@"
+# Started as a non-root user (`user:` in the compose file): a data directory that exists but
+# cannot be written stops here with one line, instead of corvus-control failing at its first
+# write on a subfolder or on corvus.db in the directory itself. A missing directory is left to
+# corvus-control.
+data="${CORVUS_DATA_DIR:-/data}"
+if [ -e "$data" ] && [ ! -w "$data" ]; then
+  echo "corvus: $data is not writable for uid $(id -u) gid $(id -g) (it belongs to $(stat -c %u:%g "$data")). On the host run: sudo chown -R $(id -u):$(id -g) <the folder mounted at $data> (see https://corvusgateway.org/docs/reference/hardened/)" >&2
+  exit 1
+fi
+exec "${CORVUS_BIN:-/usr/local/bin/corvus-control}" "$@"
